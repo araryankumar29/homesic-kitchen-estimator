@@ -2199,7 +2199,7 @@ function feedbackHtml(p){
   const gap = budgetGap(p.total, val);
   const mins = Math.max(1, Math.round((AUTO_SEND_MS - Math.max(0, Date.now() - new Date(lead.at).getTime())) / 60000));
   const status = sent
-    ? 'Sent to the studio — change anything below and we will email an update.'
+    ? 'Sent to the studio — change anything below and we will send the studio an update.'
     : sending ? 'Sending…'
     : lead.delivery === 'failed' ? 'Could not reach the studio. We will retry — or send it on WhatsApp.'
     : 'Goes to the studio in about ' + mins + ' minute' + (mins === 1 ? '' : 's') + ' — answer now and it travels with your quote.';
@@ -2405,9 +2405,9 @@ function quoteCard(p){
     : delivery === 'failed'               ? '<span class="qstat bad">Could not reach the studio <button type="button" data-act="resend">Retry</button></span>'
     : '';
   const templateKey = 'd411e48a-e577-490c-993e-819d53082e91';
-  const demoWarn = CONFIG.mailTo
+  const demoWarn = (CONFIG.mailTo || CONFIG.leadEndpoint)
     ? ''
-    : `<p class="demo-warn"><b>Studio mail isn't configured.</b> Add <b>CONFIG.mailTo</b> with the address that should receive quotes.</p>`;
+    : `<p class="demo-warn"><b>Studio delivery isn't configured.</b> Set <b>CONFIG.leadEndpoint</b> to the lead sheet URL.</p>`;
   return `${demoWarn}<section class="qcard" aria-labelledby="qTitle">
     <div class="qc-head">
       <div class="qc-lead">
