@@ -1287,16 +1287,18 @@ const CONFIG = {
   //    sign in with the studio email and copy the key). Every quote is
   //    emailed to the address that key belongs to.
   leadAccessKey: '7577508e-855e-430e-9c97-259662cbbb68',
-  // backup route: if the primary form service does not answer, the same quote is
-  // pushed through FormSubmit to this address (already activated once).
-  mailTo: 'aryan@homsic.com',
-  primaryFormSubmit: true,          // FormSubmit is the carrier: it reports success/failure we can read
+  // Email delivery is switched off: every quote now goes to the shared HOMESIC
+  // lead sheet (see leadEndpoint below). Put 'aryan@homsic.com' back here and set
+  // primaryFormSubmit to true to return to FormSubmit email.
+  mailTo: '',
+  primaryFormSubmit: false,
   // 2. Studio WhatsApp number, digits with country code, e.g. 919876543210.
   //    Used by "Share on WhatsApp" and as the fallback when email fails.
   whatsapp: '',
-  // Endpoint - leave as is for Web3Forms. Formspree also works:
-  // https://formspree.io/f/your-form-id
-  leadEndpoint: 'https://api.web3forms.com/submit',
+  // Shared HOMESIC lead sheet (Google Apps Script Web app), also used by the website
+  // and the wardrobe estimator. Setup: leads/SETUP.md in the homesic-website repo.
+  leadEndpoint: 'https://script.google.com/macros/s/AKfycbweShh7izjNJV9jyLSBsJ3RIL3WV_gtTRWHxTZnmcNdA_JPgOSxayYgkVhdcuPg0ext1A/exec',
+  leadToken: 'hs-3ee2dfbd99f469a50e9e593e',   // same as TOKEN in apps-script.gs
   leadCompany: 'Homesic',
   // Calendly-style site-visit link; empty hides the button.
   calendly: ''
@@ -3236,6 +3238,44 @@ function sendQuote(withFeedback, opts){
   };
 
   if(!CONFIG.leadEndpoint){ done(true); return; }
+
+  // Shared HOMESIC lead sheet: one row per quote, updated in place on re-sends (same Ref).
+  if(/script\.google\.com\//.test(CONFIG.leadEndpoint)){
+    const meet = state.meet && state.meet.date && state.meet.time ? state.meet : null;
+    const notes = [
+      meet ? (meet.confirmed ? 'Meeting requested' : 'Meeting picked, not confirmed') + ': '
+        + (meet.mode === 'centre' ? 'experience centre, ' + (meet.city || 'Gurugram') : 'virtual') : '',
+      withFeedback ? (reactions.length ? 'Reactions: ' + reactions.join(', ') : '') : 'Skipped feedback',
+      budget != null ? 'Budget: ' + inr(budget) : '',
+      state.plan ? 'Floor plan on customer device: ' + state.plan.name : '',
+      opts.auto ? 'Sent automatically (customer did not press send)' : ''
+    ].filter(Boolean).join(' · ');
+    const row = JSON.stringify({
+      token: CONFIG.leadToken,
+      source: 'Kitchen estimator',
+      form: kind,
+      ref: lead.id,
+      name: state.name, phone: state.phone, email: state.email || '', city: state.city || '',
+      interest: 'Modular kitchen',
+      date: meet ? meet.date : '', time: meet ? meet.time : '',
+      message: notes,
+      total: p.total,
+      summary: layout.name + ' · ' + state.l + ' × ' + state.b + ' × ' + state.h + ' ft · ' + p.board.name + ' + ' + p.finish.name,
+      details: message,
+      page: location.href
+    });
+    if(opts.beacon){
+      // leaving the page: a beacon survives the unload; plain text keeps it a simple request
+      try { navigator.sendBeacon(CONFIG.leadEndpoint, new Blob([row], { type:'text/plain' })); done(true); }
+      catch(err){ done(false); }
+      return;
+    }
+    fetch(CONFIG.leadEndpoint, { method:'POST', body: row })
+      .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => { window.__lastQuoteResult = j; done(!!j && j.ok === true); })
+      .catch(err => { window.__lastQuoteResult = String(err); done(false); });
+    return;
+  }
 
   // leaving the page: a beacon survives the unload, an iframe form often does not
   if(opts.beacon){
