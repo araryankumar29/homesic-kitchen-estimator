@@ -91,46 +91,22 @@ phone writes to *their* browser — you will not see it. For real client submiss
 at a free form service. The site already POSTs the full record and shows a sent/failed status on the
 quote.
 
-### 1. Free email notification — Web3Forms (recommended)
+### 1. Lead sheet (shared with the website and wardrobe estimator)
 
-1. Go to **web3forms.com**, enter the studio email and copy the access key (no account needed).
-2. In `index.html`, set:
+All leads from the website, the kitchen estimator and the wardrobe estimator go to **one Google
+Sheet**, one row per lead, with a Source column saying where each came from. The Apps Script and
+the setup steps live in the **homesic-website** repo: `leads/apps-script.gs` and `leads/SETUP.md`.
 
-```js
-const CONFIG = {
-  whatsapp: '919845012345',
-  leadEndpoint: 'https://api.web3forms.com/submit',
-  leadAccessKey: 'YOUR-WEB3FORMS-ACCESS-KEY',
-  leadCompany: 'Homesic',
-  calendly: '' // optional, see below
-};
-```
-
-3. Submit a test quote. The quote should say **Request sent to the studio**, and the lead should
-   arrive by email. Free tier: 250 submissions/month. Enable domain restriction in the dashboard
-   so the key only works from the deployed site.
-
-**Formspree** is an alternative: create a form at formspree.io, copy the endpoint
-(`https://formspree.io/f/xxxx`), paste it as `leadEndpoint`, and leave `leadAccessKey` empty. Free
-tier: 50 submissions/month.
-
-**FormSubmit** works with just an email and no account:
-`leadEndpoint = 'https://formsubmit.co/ajax/you@studio.com'`. The first submission sends an
-activation email; confirm it before leads are delivered.
-
-### 2. WhatsApp / Telegram / Google Sheets
-
-Point `leadEndpoint` at a **Make**, **n8n** or **Zapier** webhook instead. The automation can append
-the lead to a Google Sheet and send a Telegram, WhatsApp, Slack or email notification. The payload
-includes the reference, date, name, phone, city, plan metadata, total, line items, selections and
-breakdown, so the automation can map any field. Free tiers are enough for a small studio.
+Paste the Web app URL from that setup into `CONFIG.leadEndpoint`. `CONFIG.leadToken` is already
+set and must match `TOKEN` in the script. Until `leadEndpoint` is filled, leads stay on this
+device only.
 
 ### 3. Calendly-style site-visit booking
 
 Set `CONFIG.calendly` to the event URL, e.g. `https://calendly.com/your-studio/site-visit`. A
 **Book a site visit** button appears on the quote with the client's name prefilled. Calendly sends
-the confirmation/notification to both sides. This complements the form endpoint; the quote data
-still goes through Web3Forms/Formspree.
+the confirmation/notification to both sides. This complements the lead sheet; the quote data
+still goes to the sheet.
 
 ### The local fallback
 
@@ -144,8 +120,8 @@ The quote shows one of: **Sending**, **Request sent**, **Could not reach the stu
 device**, or **Saved on this device**. A failed send still keeps the lead locally, and the customer
 can use WhatsApp/PDF.
 
-Security: endpoints and Web3Forms/Formspree keys are public by design; restrict them by domain and
-enable the provider's spam protection. Never put a private API key or SMTP password in the HTML.
+Security: the sheet URL and token are public by design (they sit in the page source); the token
+only filters out random junk posts. Never put a private API key or SMTP password in the HTML.
 If you run your own Cloudflare Worker/Netlify function, validate and rate-limit server-side.
 
 ## Images
@@ -168,7 +144,7 @@ page.
 
 - Rates are placeholders until the studio's rate values are entered.
 - Plans are not persisted, and leads live only in this browser unless `CONFIG.leadEndpoint` is
-  configured with a form service or automation webhook.
+  set to the shared lead sheet.
 - No tax/GST calculation; add it deliberately if the quote must be a tax document.
 
 ## Deploy

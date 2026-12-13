@@ -406,8 +406,6 @@ body.doc #stage{overflow-y:auto;padding-bottom:40px}
   </div>
 </nav>
 
-<form id="wfForm" method="POST" target="wfTarget" style="display:none"></form>
-<iframe id="wfTarget" name="wfTarget" title="Form delivery" aria-hidden="true" style="position:absolute;width:0;height:0;border:0;visibility:hidden"></iframe>
 
 <script>
 /* ============================================================
@@ -418,11 +416,10 @@ body.doc #stage{overflow-y:auto;padding-bottom:40px}
    ============================================================ */
 const CONFIG = {
   whatsapp: '',        // studio WhatsApp number, digits with country code
-  // Free form services: paste one endpoint here (no backend needed).
-  // Formspree:  https://formspree.io/f/your-form-id
-  // Web3Forms:  https://api.web3forms.com/submit  (+ access key below)
-  leadEndpoint: 'https://api.web3forms.com/submit',
-  leadAccessKey: 'd411e48a-e577-490c-993e-819d53082e91',   // Web3Forms access key
+  // Shared HOMESIC lead sheet: Google Apps Script Web app URL.
+  // Setup: leads/SETUP.md in the homesic-website repo. Empty = leads stay on this device.
+  leadEndpoint: '',
+  leadToken: 'hs-3ee2dfbd99f469a50e9e593e',   // same as TOKEN in apps-script.gs
   leadCompany: 'Homesic',     // shown on the quote / used as email subject by some services
   // Calendly-style site-visit link; empty hides the button.
   // e.g. https://calendly.com/your-studio/site-visit
@@ -1333,85 +1330,40 @@ stage.addEventListener('submit', e => {
   state.lead = lead;
   transition(() => { state.step = LAST; });
   if(CONFIG.leadEndpoint){
-    const message = [
-      'Kitchen quote ' + lead.id,
-      'Name: ' + record.name,
-      'Phone: ' + record.phone,
-      record.email ? 'Email: ' + record.email : '',
-      'City: ' + record.city,
-      'Total: ' + inr(record.total) + ' (including design)',
-      '',
-      ...p.lines.map(l => `${l.d} — ${l.q}${l.u ? ' ' + l.u : ''} — ${inr(l.a)}`)
-    ].filter(Boolean).join('\n');
-    const payload = { ...record, access_key: CONFIG.leadAccessKey || undefined,
-      subject: 'New kitchen lead · ' + lead.id,
-      from_name: CONFIG.leadCompany || 'Homesic website',
-      message };
-    if(!record.email) delete payload.email;
-    const formPost = /web3forms\.com/i.test(CONFIG.leadEndpoint);
-    if(formPost){
-      // Web3Forms does not send CORS headers, so use its normal HTML form POST into a
-      // hidden iframe. The page stays on the quote and the studio gets the email.
-      const wf = $('wfForm');
-      wf.action = CONFIG.leadEndpoint;
-      wf.innerHTML = '';
-      const add = (k, v) => {
-        if(v === undefined || v === null || v === '') return;
-        const i = document.createElement('input');
-        i.type = 'hidden'; i.name = k; i.value = typeof v === 'string' ? v : JSON.stringify(v);
-        wf.appendChild(i);
-      };
-      add('access_key', CONFIG.leadAccessKey);
-      add('subject', payload.subject);
-      add('from_name', payload.from_name);
-      add('name', record.name);
-      add('email', record.email);
-      add('phone', record.phone);
-      add('city', record.city);
-      add('quote_id', record.id);
-      add('total', record.total);
-      add('plan', record.plan);
-      add('selections', record.selections);
-      add('breakdown', record.breakdown);
-      add('message', payload.message);
-      let marked = false;
-      const mark = () => {
-        if(marked) return;
-        marked = true;
-        if(state.lead && state.lead.id === lead.id && state.lead.delivery !== 'sent'){
+    const layout = LAYOUTS.find(x => x.id === state.layout);
+    const payload = {
+      token: CONFIG.leadToken,
+      source: 'Kitchen estimator',
+      form: 'Kitchen quote',
+      ref: lead.id,
+      name: record.name, phone: record.phone, email: record.email, city: record.city,
+      interest: 'Modular kitchen',
+      total: record.total,
+      summary: [layout ? layout.name : state.layout, state.l + (state.b ? ' × ' + state.b : '') + ' ft',
+        state.board, state.finish, state.counter].filter(Boolean).join(' · '),
+      details: p.lines.map(l => `${l.d} — ${l.q}${l.u ? ' ' + l.u : ''} — ${inr(l.a)}`).join('\n'),
+      message: record.plan ? 'Floor plan attached on device: ' + record.plan.name : '',
+      page: location.href
+    };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    // Plain-text body keeps this a "simple" request, which Apps Script accepts cross-site.
+    fetch(CONFIG.leadEndpoint, { method: 'POST', body: JSON.stringify(payload), signal: ctrl.signal })
+      .then(r => { clearTimeout(timer); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => {
+        if(!j || j.ok !== true) throw new Error('rejected');
+        if(state.lead && state.lead.id === lead.id){
           state.lead.delivery = 'sent'; save();
           if(state.step === LAST) draw();
         }
-      };
-      const frame = $('wfTarget');
-      frame.onload = () => setTimeout(mark, 250);
-      setTimeout(mark, 2500);
-      wf.submit();
-    } else {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 12000);
-      fetch(CONFIG.leadEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: ctrl.signal
       })
-        .then(r => { clearTimeout(timer); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json().catch(() => ({})); })
-        .then(j => {
-          if(j && j.success === false) throw new Error('rejected');
-          if(state.lead && state.lead.id === lead.id){
-            state.lead.delivery = 'sent'; save();
-            if(state.step === LAST) draw();
-          }
-        })
-        .catch(() => {
-          clearTimeout(timer);
-          if(state.lead && state.lead.id === lead.id){
-            state.lead.delivery = 'failed'; save();
-            if(state.step === LAST) draw();
-          }
-        });
-    }
+      .catch(() => {
+        clearTimeout(timer);
+        if(state.lead && state.lead.id === lead.id){
+          state.lead.delivery = 'failed'; save();
+          if(state.step === LAST) draw();
+        }
+      });
   } else {
     save();
   }
