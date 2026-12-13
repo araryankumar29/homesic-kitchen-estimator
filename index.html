@@ -1588,7 +1588,8 @@ state.glass = state.glass === true;
 state.fb = Object.assign({ tags: [], budget: null, touched: false }, state.fb || {});
 if(!Array.isArray(state.fb.tags)) state.fb.tags = [];
 if(typeof state.email !== 'string') state.email = '';
-if(state.lead && state.lead.delivery === 'sending') state.lead.delivery = 'local';
+// a send that was cut off or failed on an earlier visit goes out again (auto-send picks up 'pending')
+if(state.lead && (state.lead.delivery === 'sending' || state.lead.delivery === 'failed')) state.lead.delivery = 'pending';
 if(!(Number(state.h) > 0)) state.h = '9';
 state.planError = '';
 let planUrl = '';
@@ -3044,8 +3045,10 @@ document.addEventListener('visibilitychange', () => {
   const lead = state.lead;
   if(!lead || lead.delivery !== 'pending') return;
   if(document.visibilityState === 'hidden'){
+    // send now: phones often freeze a hidden page before any timer fires.
+    // If they come back and change things, the update rewrites the same sheet row.
     clearTimeout(leavingTimer);
-    leavingTimer = setTimeout(flushQuoteMail, 20000);   // hidden for 20s = they left
+    flushQuoteMail();
   } else {
     clearTimeout(leavingTimer);
   }
